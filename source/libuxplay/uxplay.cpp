@@ -54,7 +54,11 @@
 #include <pthread.h>   //for pthreads in MSYS2 UCRT
 #else
 #include <csignal>
+#ifdef AIRPLAY_MATH
+#include <glib.h>
+#else
 #include <glib-unix.h>
+#endif
 #include <sys/utsname.h>
 #include <sys/socket.h>
 #include <ifaddrs.h>
@@ -122,7 +126,7 @@ static unsigned char compression_type = 0;
 static std::string audiosink = "autoaudiosink";
 static int  audiodelay = -1;
 static bool use_audio = true;
-#if __APPLE__
+#if defined(__APPLE__) && !defined(AIRPLAY_MATH)
 static bool new_window_closing_behavior = false;
 #else
 static bool new_window_closing_behavior = true;
@@ -772,7 +776,7 @@ static BOOL WINAPI CtrlHandler(DWORD signal) {
         return FALSE;
     }
 }
-#else
+#elif !defined(AIRPLAY_MATH)
 static void CtrlHandler(int signum) {
     cleanup();
     exit(0);
@@ -896,7 +900,7 @@ static void main_loop()  {
 
 #ifdef _WIN32
     gmainloop = loop;
-#else 
+#elif !defined(AIRPLAY_MATH)
     signal(SIGINT, SIG_DFL);
     signal(SIGTERM, SIG_DFL);
     signal(SIGHUP, SIG_DFL);
@@ -908,7 +912,7 @@ static void main_loop()  {
 
 #ifdef _WIN32
     gmainloop = NULL;
-#else
+#elif !defined(AIRPLAY_MATH)
     signal(SIGINT, CtrlHandler);  //switch back to non-mainloop CtrlHandler
     signal(SIGTERM, CtrlHandler);
     signal(SIGHUP, CtrlHandler);
@@ -974,7 +978,7 @@ static std::string find_uxplay_config_file() {
     return no_config_file;
 }
 
-#ifdef AIRPLAY_MATH
+#if defined(AIRPLAY_MATH) && defined(_WIN32)
 #include "math_lan.h"
 #endif
 static std::string find_mac () {
@@ -1025,7 +1029,7 @@ static std::string find_mac () {
     free(addresses);
     return mac;
 #else
-    struct ifaddrs *ifap, *ifaptr;
+    struct ifaddrs *ifap = nullptr, *ifaptr;
     int non_null_octets = 0;
     unsigned char octet[6];
     if (getifaddrs(&ifap) == 0) {
@@ -1039,6 +1043,7 @@ static std::string find_mac () {
             }
 #else    /* macOS and *BSD */
             if (ifaptr->ifa_addr->sa_family != AF_LINK) continue;
+            if (((struct sockaddr_dl *)ifaptr->ifa_addr)->sdl_alen != sizeof(octet)) continue;
             unsigned char *ptr = (unsigned char *) LLADDR((struct sockaddr_dl *) ifaptr->ifa_addr);
             for (int i= 0; i < 6 ; i++) {
                 if ((octet[i] = *ptr) != 0) non_null_octets++;
@@ -1056,7 +1061,7 @@ static std::string find_mac () {
             }
         }
     }
-    freeifaddrs(ifap);
+    if (ifap) freeifaddrs(ifap);
 #endif
     return mac;
 }
@@ -3100,7 +3105,8 @@ static void read_config_file(const char * filename, const char * uxplay_name) {
     }
 }
 
-#ifdef GST_MACOS
+// Qt owns the Cocoa run loop. Our worker only needs GLib and the appsink.
+#if defined(GST_MACOS) && !defined(AIRPLAY_MATH)
 /* workaround for GStreamer >= 1.22 "Official Builds" on macOS */
 #include <TargetConditionals.h>
 #include <gst/gstmacos.h>
@@ -3128,7 +3134,7 @@ int start_uxplay (int argc, char *argv[]) {
         LOGE("Could not set control handler");
         exit(1);
     }
-#else
+#elif !defined(AIRPLAY_MATH)
     signal(SIGINT, CtrlHandler);
     signal(SIGTERM, CtrlHandler);
     signal(SIGHUP, CtrlHandler);
@@ -3314,7 +3320,7 @@ int start_uxplay (int argc, char *argv[]) {
         }
     }
 
-#if __APPLE__
+#if defined(__APPLE__) && !defined(AIRPLAY_MATH)
     /* warn about default  use of -nc option on macOS */
     if (!new_window_closing_behavior) {
         LOGI("UxPlay on macOS is using -nc option as workaround for GStreamer problem: use \"-nc no\" to omit workaround");

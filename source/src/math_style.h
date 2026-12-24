@@ -9,7 +9,11 @@
 
 namespace ui {
 inline QFont type(int pixels, QFont::Weight weight=QFont::Normal) {
+#ifdef __APPLE__
+    QFont font=QApplication::font();
+#else
     QFont font("Segoe UI");
+#endif
     font.setPixelSize(pixels);
     font.setWeight(weight);
     return font;

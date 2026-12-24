@@ -1,6 +1,10 @@
 // AirPlayMath, GPL-3.0-or-later. Independent teacher window, never a child of Board.
 #pragma once
-class Panel final : public QWidget, public QAbstractNativeEventFilter {
+class Panel final : public QWidget
+#ifdef _WIN32
+    , public QAbstractNativeEventFilter
+#endif
+{
     friend struct WindowLayout;
     enum Status { Starting, Waiting, Receiving, Live, Paused, Failed };
     Board &board;
@@ -17,7 +21,39 @@ class Panel final : public QWidget, public QAbstractNativeEventFilter {
     QElapsedTimer pauseTime;
     QColor accent;
     static constexpr int panelWidth=336;
+#ifdef _WIN32
     HWND handle() const {return reinterpret_cast<HWND>(winId());}
+#elif defined(__APPLE__)
+    // Only the registered function key is delivered. No keyboard monitoring
+    // or accessibility permission is required for a Carbon hot key.
+    static constexpr EventHotKeyID hotkeyId{0x41504d48, keyId};
+    EventHandlerRef hotkeyHandler=nullptr;
+    EventHotKeyRef hotkey=nullptr;
+    bool keyDown=false;
+    static OSStatus onHotkey(EventHandlerCallRef,EventRef event,void *context) {
+        EventHotKeyID id{};
+        if (GetEventParameter(event,kEventParamDirectObject,typeEventHotKeyID,
+                              nullptr,sizeof(id),nullptr,&id)!=noErr ||
+            id.signature!=hotkeyId.signature || id.id!=hotkeyId.id) return eventNotHandledErr;
+        auto *panel=static_cast<Panel*>(context);
+        const bool pressed=GetEventKind(event)==kEventHotKeyPressed;
+        const bool toggle=pressed && !panel->keyDown;
+        panel->keyDown=pressed;
+        if (toggle) panel->button->click();
+        return noErr;
+    }
+    bool registerF8() {
+        const EventTypeSpec events[]={{kEventClassKeyboard,kEventHotKeyPressed},
+                                      {kEventClassKeyboard,kEventHotKeyReleased}};
+        const auto target=GetApplicationEventTarget();
+        if (!target || InstallEventHandler(target,&Panel::onHotkey,2,events,this,&hotkeyHandler)!=noErr)
+            return false;
+        if (RegisterEventHotKey(kVK_F8,0,hotkeyId,target,0,&hotkey)==noErr) return true;
+        RemoveEventHandler(hotkeyHandler);
+        hotkeyHandler=nullptr;
+        return false;
+    }
+#endif
     void arrange() {
         setFixedSize(panelWidth,compact?64:266+(registered?0:26));
         for(auto item:{minimize,quit,full,pin}) item->setVisible(!compact);
@@ -89,8 +125,15 @@ public:
     ui::Control *button=new ui::Control(this,ui::Pause,"Поставить на паузу");
     bool hasKey() const {return registered;}
     explicit Panel(Board &b,bool useHotkey=true):board(b) {
+#ifdef __APPLE__
+        // A floating utility panel can follow the board into a fullscreen Space.
+        setAttribute(Qt::WA_MacAlwaysShowToolWindow);
+        setWindowFlags(Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|
+                       Qt::WindowMinimizeButtonHint|Qt::WindowCloseButtonHint);
+#else
         setWindowFlags(Qt::Window|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|
                        Qt::WindowMinimizeButtonHint|Qt::WindowCloseButtonHint);
+#endif
         setAttribute(Qt::WA_TranslucentBackground);
         setAccessibleName("Панель преподавателя");
         for (auto label:{hint,state,clock,warning}) label->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -106,7 +149,11 @@ public:
         button->primary=true;
         pin->setCheckable(true);
         pin->setChecked(true);
+#ifdef __APPLE__
+        registered=useHotkey && registerF8();
+#else
         registered=useHotkey && RegisterHotKey(handle(),keyId,MOD_NOREPEAT,VK_F8);
+#endif
         button->shortcut=registered;
         connect(button,&QPushButton::clicked,this,[this]{feed.toggle(); refresh();});
         connect(mini,&QPushButton::clicked,this,[this]{compact=!compact;arrange();});
@@ -114,13 +161,20 @@ public:
         connect(quit,&QPushButton::clicked,this,&QWidget::close);
         connect(full,&QPushButton::clicked,this,[this]{board.toggleFull();refresh();});
         connect(pin,&QPushButton::clicked,this,[this](bool on) {
+#ifdef __APPLE__
+            if (auto *window=windowHandle()) window->setFlag(Qt::WindowStaysOnTopHint,on);
+            else pin->setChecked(!on);
+#else
             // Keep the HWND stable. Changing Qt window flags could lose the F8 registration.
             if (!SetWindowPos(handle(),on?HWND_TOPMOST:HWND_NOTOPMOST,0,0,0,0,
                               SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)) pin->setChecked(!on);
+#endif
             pin->symbol=pin->isChecked()?ui::Pin:ui::Unpin;
             pin->update();
         });
+#ifdef _WIN32
         qApp->installNativeEventFilter(this);
+#endif
         auto timer=new QTimer(this);
         connect(timer,&QTimer::timeout,this,[this]{refresh();});
         timer->start(125);
@@ -128,8 +182,13 @@ public:
         refresh();
     }
     ~Panel() override {
+#ifdef __APPLE__
+        if (registered) UnregisterEventHotKey(hotkey);
+        if (hotkeyHandler) RemoveEventHandler(hotkeyHandler);
+#else
         qApp->removeNativeEventFilter(this);
         if (registered) UnregisterHotKey(handle(),keyId);
+#endif
     }
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
@@ -172,6 +231,7 @@ public:
         else QWidget::keyPressEvent(e);
     }
     void closeEvent(QCloseEvent*) override {qApp->quit();}
+#ifdef _WIN32
     bool nativeEventFilter(const QByteArray&,void *msg,qintptr *result) override {
         auto m=static_cast<MSG*>(msg);
         if(registered && m->message==WM_HOTKEY && m->wParam==keyId && m->hwnd==handle()) {
@@ -181,6 +241,7 @@ public:
         }
         return false;
     }
+#endif
     void refresh() {
         bool paused,active,fresh;
         {

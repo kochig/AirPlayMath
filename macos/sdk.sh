@@ -1,6 +1,7 @@
 #!/bin/bash
 # Fetch binary SDKs in the build tree. No system package installation.
 set -euo pipefail
+trap 'echo "Failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 export MACOSX_DEPLOYMENT_TARGET=15.0
 sw_vers
 uname -m
@@ -27,8 +28,12 @@ fetch devel.pkg 177b1428d0f47b844e7bff2aeeb22047686d802eba21580dab52f4a6fe1dcf02
 dev=$!
 wait "$qt"
 seven=$(command -v 7zz || command -v 7z)
-"$seven" x -y qt.7z >/dev/null
-test -d 6.8.3/macos/lib/QtCore.framework
+"$seven" x -y qt.7z
+qtcore=$(find . -type d -name QtCore.framework -print -quit)
+echo "Qt Core: $qtcore"
+test -n "$qtcore"
+ln -sfn "$(dirname "$(dirname "$qtcore")")" qt
+ls qt/lib/QtCore.framework
 wait "$plist"
 tar xf plist.tar.bz2
 (cd libplist-2.9.0 && ./configure --quiet --prefix="$root/plist" --without-cython --disable-static && make -s -j3 && make -s install)
@@ -39,6 +44,7 @@ for part in runtime devel; do
   if [[ ! -d "$part-expanded" ]]; then
     pkgutil --expand-full "$part.pkg" "$part-expanded"
   fi
+  ls "$part-expanded"
   for path in "$part-expanded"/*.pkg/Payload; do
     [[ "$path" == */osx-framework-* ]] && continue
     [[ -d "$path" ]] || continue

@@ -24,7 +24,10 @@
 
 #include "../compat.h"
 #include "mdnsd.h"
-#ifdef AIRPLAY_MATH
+#if defined(AIRPLAY_MATH) && defined(_WIN32)
+#define AIRPLAY_MATH_WINDOWS_LAN 1
+#endif
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
 #include "math_lan.h"
 #endif
 
@@ -531,7 +534,7 @@ static int mdns_open_socket4(uint32_t iface_addr)
     if (setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP,
                    (const char *) &mreq, sizeof(mreq)) == -1) {
         int error = SOCKET_GET_ERROR();
-#ifndef AIRPLAY_MATH
+#ifndef AIRPLAY_MATH_WINDOWS_LAN
         if (iface_addr) {
             mreq.imr_interface.s_addr = htonl(INADDR_ANY);
             if (setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP,
@@ -1048,7 +1051,7 @@ int mdnsd_start(mdnsd_t *mdnsd)
     int error4 = 0;
     int error6 = 0;
 
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     mdnsd->ipv4_addr = math_lan().address;
     if (!mdnsd->ipv4_addr) {
         MUTEX_UNLOCK(mdnsd->mutex);
@@ -1065,7 +1068,7 @@ int mdnsd_start(mdnsd_t *mdnsd)
         mdnsd->sock_fd4 = -1;
     }
 
-#ifndef AIRPLAY_MATH
+#ifndef AIRPLAY_MATH_WINDOWS_LAN
     mdnsd->sock_fd6 = mdns_open_socket6(mdnsd->ipv6_scope_id);
     if (mdnsd->sock_fd6 < 0) {
         error6 = mdnsd->sock_fd6;

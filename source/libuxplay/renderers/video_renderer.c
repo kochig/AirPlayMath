@@ -41,7 +41,7 @@ static GstClockTime gst_video_pipeline_base_time = GST_CLOCK_TIME_NONE;
 static logger_t *logger = NULL;
 static unsigned short width, height, width_source, height_source;  /* not currently used */
 static bool first_packet = false;
-static bool sync = false;
+static bool sync_to_clock = false;
 static bool auto_videosink = true;
 static bool hls_video = false;
 #ifdef X_DISPLAY_FIX
@@ -386,7 +386,7 @@ void video_renderer_init(logger_t *render_logger, const char *server_name, video
 #ifdef AIRPLAY_MATH
                 /* The board is the only video output, including after renegotiation. */
                 g_string_append(launch, "video/x-raw,format=BGRx ! appsink name=board sync=false");
-                sync = true; /* Preserve input PTS without a second scheduling delay. */
+                sync_to_clock = true; /* Preserve input PTS without a second scheduling delay. */
 #else
                 g_string_append(launch, videosink);
                 g_string_append(launch, " name=");
@@ -396,10 +396,10 @@ void video_renderer_init(logger_t *render_logger, const char *server_name, video
                 g_string_append(launch, videosink_options);
                 if (video_sync && !jpeg_pipeline) {
                     g_string_append(launch, " sync=true");
-                    sync = true;
+                    sync_to_clock = true;
                 } else {
                     g_string_append(launch, " sync=false");
-                    sync = false;
+                    sync_to_clock = false;
                 }
 #endif
             }
@@ -623,7 +623,7 @@ uint64_t video_renderer_render_buffer(unsigned char* data, int *data_len, int *n
     GstBuffer *buffer = NULL;
     GstClockTime pts = (GstClockTime) *ntp_time; /*now in nsecs */
     //GstClockTimeDiff latency = GST_CLOCK_DIFF(gst_element_get_current_clock_time (renderer->appsrc), pts);
-    if (sync) {
+    if (sync_to_clock) {
         if (pts >= gst_video_pipeline_base_time) {
             pts -= gst_video_pipeline_base_time;
         } else {
@@ -652,7 +652,7 @@ uint64_t video_renderer_render_buffer(unsigned char* data, int *data_len, int *n
         buffer = gst_buffer_new_allocate(NULL, *data_len, NULL);
         g_assert(buffer != NULL);
         //g_print("video latency %8.6f\n", (double) latency / SECOND_IN_NSECS);
-        if (sync) {
+        if (sync_to_clock) {
             GST_BUFFER_PTS(buffer) = pts;
         }
 #ifdef AIRPLAY_MATH

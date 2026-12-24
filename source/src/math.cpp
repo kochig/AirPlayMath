@@ -1,7 +1,15 @@
-// AirPlayMath, GPL-3.0-or-later. Windows frontend for AirPlay-Windows / libuxplay.
+// AirPlayMath, GPL-3.0-or-later. Qt frontend for AirPlay-Windows / libuxplay.
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__APPLE__)
+#define __ASSERT_MACROS_DEFINE_VERSIONS_WITHOUT_UNDERSCORES 0
+#include <Carbon/Carbon.h>
+#include <QLockFile>
+#include <QStandardPaths>
+extern void macSetupRuntime();
+#endif
 #include "math_video.h"
 #include "renderers/video_renderer.h"
 #include "uxplay_api.h"
@@ -185,6 +193,7 @@ bool matches(QSize size,double aspect) {
     return std::abs(size.width()-size.height()*aspect)<=std::max(1.,aspect);
 }
 
+#ifdef _WIN32
 // WM_SIZING uses native pixels. Keep the corner opposite the drag anchored.
 void constrain(RECT &r,WPARAM edge,QSize border,QSize minimum,double aspect) {
     int w=std::max(1,int(r.right-r.left)-border.width());
@@ -202,6 +211,7 @@ void constrain(RECT &r,WPARAM edge,QSize border,QSize minimum,double aspect) {
     if (edge==WMSZ_TOP || edge==WMSZ_TOPLEFT || edge==WMSZ_TOPRIGHT) r.top=r.bottom-h;
     else r.bottom=r.top+h;
 }
+#endif
 }
 
 class Board final : public QWidget {
@@ -235,6 +245,7 @@ class Board final : public QWidget {
         setGeometry(target);
         adjusting=false;
     }
+#ifdef _WIN32
     bool nativeEvent(const QByteArray &type,void *message,qintptr *result) override {
         auto *msg=static_cast<MSG*>(message);
         if (msg->message==WM_EXITSIZEMOVE && dragging) {
@@ -256,6 +267,7 @@ class Board final : public QWidget {
         }
         return QWidget::nativeEvent(type,message,result);
     }
+#endif
     void changeEvent(QEvent *event) override {
         QWidget::changeEvent(event);
         if (event->type()==QEvent::WindowStateChange && aspect && windowed())
@@ -410,8 +422,18 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);
     app.setApplicationName("AirPlayMath");
     auto path=QCoreApplication::applicationDirPath();
-    QDir::setCurrent(path);
     app.setWindowIcon(ui::icon());
+#ifdef __APPLE__
+    const auto settingsDir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (settingsDir.isEmpty() || !QDir().mkpath(settingsDir)) {
+        fprintf(stderr,"Cannot create the settings directory\n");
+        return 1;
+    }
+    QDir::setCurrent(path+"/../Resources");
+    macSetupRuntime();
+#else
+    const auto settingsDir=path;
+    QDir::setCurrent(path);
     auto abs=[&](const char *name){return QDir::toNativeSeparators(path+name).toUtf8();};
     for (auto k:{"GST_PLUGIN_PATH","GST_PLUGIN_PATH_1_0","GST_PLUGIN_SYSTEM_PATH","GST_PLUGIN_SYSTEM_PATH_1_0"})
         qputenv(k,abs("/lib/gstreamer-1.0"));
@@ -421,12 +443,19 @@ int main(int argc,char **argv) {
     qputenv("FONTCONFIG_PATH",abs("/etc/fonts"));
     qputenv("GIO_EXTRA_MODULES",abs("/lib/gio/modules"));
     qputenv("PATH",abs("")+";"+qgetenv("PATH"));
+#endif
     bool preview=app.arguments().contains("--ui-preview");
     bool test=app.arguments().contains("--self-test") || preview;
     bool smoke=app.arguments().contains("--receiver-test");
+#ifdef __APPLE__
+    QLockFile instance(settingsDir+"/receiver.lock");
+    instance.setStaleLockTime(0);
+    if (!test && !instance.tryLock()) {
+#else
     if (app.arguments().contains("--lan-only")) qputenv("AIRPLAYMATH_LAN_ONLY","1");
     auto instance=test?nullptr:CreateMutexW(nullptr,FALSE,L"Local\\AirPlayMath.Receiver.1");
     if (!test && (!instance || GetLastError()==ERROR_ALREADY_EXISTS)) {
+#endif
         if (smoke) return 1;
         QMessageBox::information(nullptr,"AirPlayMath","Программа уже запущена.");
         return 1;
@@ -462,7 +491,7 @@ int main(int argc,char **argv) {
 #endif
     if (test) return init()?runTests(board,panel):2;
     if (!smoke) {
-        const auto layoutFile=path+"/windows.ini";
+        const auto layoutFile=settingsDir+"/windows.ini";
         const bool fullscreen=WindowLayout::restore(layoutFile,board,panel);
         QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&board,&panel,layoutFile]{
             WindowLayout::save(layoutFile,board,panel);
@@ -490,7 +519,9 @@ int main(int argc,char **argv) {
     int result=app.exec();
     stop_uxplay();
     worker.join();
+#ifdef _WIN32
     CloseHandle(instance);
+#endif
     if (smoke) {
         fprintf(stdout,"receiver ready=%d error=%d\n",int(ready.load()),failure.load());
         return ready && !failure ? 0 : 4;

@@ -34,6 +34,14 @@
 #ifndef htonll
 #  define htonll(x) ((1==htonl(1)) ? (x) : (((uint64_t)htonl((x) & 0xFFFFFFFFUL)) << 32) | htonl((uint32_t)((x) >> 32)))
 #endif
+#elif defined(__APPLE__)
+# include <libkern/OSByteOrder.h>
+# ifndef htonll
+#  define htonll(x) OSSwapHostToBigInt64(x)
+# endif
+# ifndef ntohll
+#  define ntohll(x) OSSwapBigToHostInt64(x)
+# endif
 #else
 #  ifndef htonll
 #   ifdef SYS_ENDIAN_H

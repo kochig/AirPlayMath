@@ -80,6 +80,7 @@ int runTests(Board &board,Panel &panel) {
     for (double ratio:{4./3,16./9,9./16,1.,2.16,9./21}) {
         auto s=video_window::fit(QSize(1280,920),ratio);
         sizes &= s.width()<=1280 && s.height()<=920 && video_window::matches(s,ratio);
+#ifdef _WIN32
         for (int edge=WMSZ_LEFT;edge<=WMSZ_BOTTOMRIGHT;edge++) {
             RECT r{-1200,40,-345,701};
             video_window::constrain(r,edge,{24,68},{240,135},ratio);
@@ -88,8 +89,13 @@ int runTests(Board &board,Panel &panel) {
             sizes &= (edge==WMSZ_LEFT || edge==WMSZ_TOPLEFT || edge==WMSZ_BOTTOMLEFT)?r.right==-345:r.left==-1200;
             sizes &= (edge==WMSZ_TOP || edge==WMSZ_TOPLEFT || edge==WMSZ_TOPRIGHT)?r.bottom==701:r.top==40;
         }
+#endif
     }
+#ifdef _WIN32
     check(sizes,"6 video shapes and 8 resize handles, native borders and negative screen coordinates");
+#else
+    check(sizes,"fit six video shapes to the window");
+#endif
     auto count=[] {std::lock_guard guard(feed.lock);return feed.decoded;};
     auto accepted=[] {std::lock_guard guard(feed.lock);return feed.accepted;};
     auto push=[&](QString color,int frames=12) {
@@ -110,7 +116,9 @@ int runTests(Board &board,Panel &panel) {
         fprintf(stdout,"  decoded %llu / %d %s\n",(unsigned long long)(count()-before),frames,color.toUtf8().constData());
         check(count()==before+frames,"decoder drains including final frame");
     };
+#ifdef _WIN32
     check(LoadLibraryW(L"dnssd.dll")!=nullptr,"Bonjour DLL");
+#endif
     const auto hwnd=panel.winId();
     check(board.winId()!=hwnd && !panel.parentWidget() && !board.parentWidget(),"independent windows");
     {
@@ -149,6 +157,7 @@ int runTests(Board &board,Panel &panel) {
     panel.mini->click();
     check(panel.compact && panel.height()==64 && !panel.button->isHidden() && panel.winId()==hwnd,
           "compact mode keeps the same window and button");
+#ifdef _WIN32
     if (QApplication::platformName()=="windows") {
         check(panel.hasKey(),"global F8 registration");
         if (panel.hasKey()) {
@@ -159,9 +168,33 @@ int runTests(Board &board,Panel &panel) {
             if (feed.paused) panel.button->click();
         }
     }
+#elif defined(__APPLE__)
+    if (panel.hasKey()) {
+        auto sendHotkey=[](UInt32 kind) {
+            EventRef event=nullptr;
+            if (CreateEvent(nullptr,kEventClassKeyboard,kind,GetCurrentEventTime(),
+                            kEventAttributeNone,&event)!=noErr) return false;
+            const auto id=Panel::hotkeyId;
+            const bool ok=SetEventParameter(event,kEventParamDirectObject,typeEventHotKeyID,
+                                             sizeof(id),&id)==noErr &&
+                SendEventToEventTarget(event,GetApplicationEventTarget())==noErr;
+            ReleaseEvent(event);
+            return ok;
+        };
+        check(sendHotkey(kEventHotKeyPressed) && sendHotkey(kEventHotKeyPressed) &&
+              sendHotkey(kEventHotKeyReleased) && feed.paused && !panel.keyDown,
+              "Carbon F8 registration and synthetic key events with repeat suppression");
+    } else {
+        fprintf(stdout,"INFO  F8 unavailable, testing panel control\n");
+        panel.button->click();
+    }
+    check(feed.paused && panel.mode==Panel::Paused && !panel.clock->isHidden() &&
+          panel.button->symbol==ui::Play,"pause shows timer in compact mode");
+    if (feed.paused) panel.button->click();
+#endif
     panel.mini->click();
     check(!panel.compact && panel.height()>=266 && panel.clock->isHidden(),"restore panel");
-    if (QApplication::platformName()=="windows") {
+    if (QApplication::platformName()=="windows" || QApplication::platformName()=="cocoa") {
         panel.pin->click();
         check(!panel.pin->isChecked() && panel.winId()==hwnd,"unpin without replacing hotkey window");
         panel.pin->click();
@@ -177,6 +210,7 @@ int runTests(Board &board,Panel &panel) {
     push("blue",1);
     check(paint().blue()>220 && fitted(16./9,Qt::blue) && board.size()==landscapeSize,
           "rotate back without shrinking the window");
+#ifdef _WIN32
     if (QApplication::platformName()=="windows") {
         HWND window=reinterpret_cast<HWND>(board.winId());
         RECT outer{},client{};
@@ -190,6 +224,7 @@ int runTests(Board &board,Panel &panel) {
         check(proposed.right-proposed.left-bx==800 && proposed.bottom-proposed.top-by==450,
               "Windows right-edge drag keeps 800 x 450 client area");
     }
+#endif
     push("red");
     panel.button->click(); // pending red was decoded but never painted
     auto publicCount=accepted();

@@ -300,6 +300,14 @@ httpd_accept_connection(httpd_t *httpd, int server_fd, int is_ipv6)
         return -1;
     }
 
+#if defined(__APPLE__) && defined(AIRPLAY_MATH)
+    // A client disappearing mid-response must not kill the GUI via SIGPIPE.
+    const int no_sigpipe = 1;
+    if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) < 0) {
+        CLOSESOCKET(fd);
+        return -1;
+    }
+#endif
     local_saddrlen = sizeof(local_saddr);
     ret = getsockname(fd, (struct sockaddr *)&local_saddr, &local_saddrlen);
     if (ret == -1) {

@@ -25,7 +25,10 @@
 #include "../dnssd.h"
 #include "../dnssdint.h"
 #include "../utils.h"
-#ifdef AIRPLAY_MATH
+#if defined(AIRPLAY_MATH) && defined(_WIN32)
+#define AIRPLAY_MATH_WINDOWS_LAN 1
+#endif
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
 #include "../mdnsd/mdnsd.h"
 #endif
 
@@ -128,7 +131,7 @@ typedef struct dnssd_private_s {
 
     DNSServiceRef raop_service;
     DNSServiceRef airplay_service;
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     mdnsd_t *lan;
     mdnsd_service_t video, audio;
     int lan_only, audio_txt, video_txt;
@@ -136,7 +139,7 @@ typedef struct dnssd_private_s {
 
 } dnssd_private_t;
 
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
 // Query only. Never install, start or stop a Windows service from the receiver.
 static int use_lan_only(void) {
     const char *forced = getenv("AIRPLAYMATH_LAN_ONLY");
@@ -264,7 +267,7 @@ dnssd_private_init(dnssd_t *dnssd_public, int *error)
     dnssd->TXTRecordDeallocate = &TXTRecordDeallocate;
 #endif
 
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     dnssd->lan_only = use_lan_only();
 #endif
     return (void *) dnssd;
@@ -275,7 +278,7 @@ dnssd_private_destroy(void *private)
 {
     if (private) {
         dnssd_private_t *dnssd = (dnssd_private_t *) private;
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
         lan_stop(dnssd);
         if (dnssd->audio_txt) dnssd->TXTRecordDeallocate(&dnssd->raop_record);
         if (dnssd->video_txt) dnssd->TXTRecordDeallocate(&dnssd->airplay_record);
@@ -315,7 +318,7 @@ dnssd_register_raop(dnssd_t *dnssd_public, unsigned short port)
     snprintf(features, sizeof(features), "0x%X,0x%X", dnssd_public->features1, dnssd_public->features2);
 
     dnssd->TXTRecordCreate(&dnssd->raop_record, 0, NULL);
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     dnssd->audio_txt = 1;
 #endif
     dnssd->TXTRecordSetValue(&dnssd->raop_record, "ch", strlen(RAOP_CH), RAOP_CH);
@@ -370,7 +373,7 @@ dnssd_register_raop(dnssd_t *dnssd_public, unsigned short port)
 
     /* Register the service */
     DNSServiceErrorType retval = 0;
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     if (!dnssd->lan_only)
 #endif
         retval = dnssd->DNSServiceRegister(&dnssd->raop_service, flags, interface_index,
@@ -380,7 +383,7 @@ dnssd_register_raop(dnssd_t *dnssd_public, unsigned short port)
                                                           dnssd->TXTRecordGetLength(&dnssd->raop_record),
                                                           dnssd->TXTRecordGetBytesPtr(&dnssd->raop_record),
                                                           NULL, NULL);
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     if (retval) {
         dnssd->raop_service = NULL;
         dnssd->lan_only = 1;
@@ -426,7 +429,7 @@ dnssd_register_airplay(dnssd_t *dnssd_public, unsigned short port)
 
     // flags is a string representing a 20-bit flag (up to 3 hex digits)
     dnssd->TXTRecordCreate(&dnssd->airplay_record, 0, NULL);
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     dnssd->video_txt = 1;
 #endif
     dnssd->TXTRecordSetValue(&dnssd->airplay_record, "deviceid", strlen(device_id), device_id);
@@ -454,7 +457,7 @@ dnssd_register_airplay(dnssd_t *dnssd_public, unsigned short port)
 
     /* Register the service */
     DNSServiceErrorType retval = 0;
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     if (!dnssd->lan_only)
 #endif
         retval = dnssd->DNSServiceRegister(&dnssd->airplay_service, flags, interface_index,
@@ -464,7 +467,7 @@ dnssd_register_airplay(dnssd_t *dnssd_public, unsigned short port)
                                                            dnssd->TXTRecordGetLength(&dnssd->airplay_record),
                                                            dnssd->TXTRecordGetBytesPtr(&dnssd->airplay_record),
                                                            NULL, NULL);
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     if (retval) {
         dnssd->airplay_service = NULL;
         dnssd->lan_only = 1;
@@ -515,7 +518,7 @@ dnssd_unregister_raop(dnssd_t *dnssd_public)
     assert(dnssd_public->dnssd_private);
     dnssd_private_t *dnssd = (dnssd_private_t *) dnssd_public->dnssd_private;    
 
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     lan_stop(dnssd);
     if (dnssd->audio_txt) {
         dnssd->TXTRecordDeallocate(&dnssd->raop_record);
@@ -526,7 +529,7 @@ dnssd_unregister_raop(dnssd_t *dnssd_public)
         return;
     }
 
-#ifndef AIRPLAY_MATH
+#ifndef AIRPLAY_MATH_WINDOWS_LAN
     dnssd->TXTRecordDeallocate(&dnssd->raop_record);
 #endif
 
@@ -541,7 +544,7 @@ dnssd_unregister_airplay(dnssd_t *dnssd_public)
     assert(dnssd_public->dnssd_private);
     dnssd_private_t *dnssd = (dnssd_private_t *) dnssd_public->dnssd_private;    
 
-#ifdef AIRPLAY_MATH
+#ifdef AIRPLAY_MATH_WINDOWS_LAN
     lan_stop(dnssd);
     if (dnssd->video_txt) {
         dnssd->TXTRecordDeallocate(&dnssd->airplay_record);
@@ -552,7 +555,7 @@ dnssd_unregister_airplay(dnssd_t *dnssd_public)
         return;
     }
 
-#ifndef AIRPLAY_MATH
+#ifndef AIRPLAY_MATH_WINDOWS_LAN
     dnssd->TXTRecordDeallocate(&dnssd->airplay_record);
 #endif
 
