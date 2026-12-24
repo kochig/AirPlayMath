@@ -121,7 +121,8 @@ required = 'app coreelements libav playback typefindfunctions videoparsersbad vi
 for key in required + ['audioparsers','rawparse','videofilter','audiofx']:
     src = gst/'lib/gstreamer-1.0'/f'libgst{key}.dylib'
     if key not in required and not src.is_file(): continue
-    install(src,plugins/'gstreamer-1.0'/src.name)
+    # A dotted directory under PlugIns is interpreted as a nested code bundle.
+    install(src,plugins/'gstreamer'/src.name)
 for f in seen:
     for line in read('otool','-L',f).splitlines()[1:]:
         dep = line.strip().split(' (compatibility version')[0]
