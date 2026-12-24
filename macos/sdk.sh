@@ -28,11 +28,8 @@ fetch devel.pkg 177b1428d0f47b844e7bff2aeeb22047686d802eba21580dab52f4a6fe1dcf02
 dev=$!
 wait "$qt"
 seven=$(command -v 7zz || command -v 7z)
-"$seven" x -y qt.7z
-qtcore=$(find . -type d -name QtCore.framework -print -quit)
-echo "Qt Core: $qtcore"
-test -n "$qtcore"
-ln -sfn "$(dirname "$(dirname "$qtcore")")" qt
+"$seven" x -y -oqt qt.7z
+printf '[Paths]\nPrefix=..\n' > qt/bin/qt.conf
 ls qt/lib/QtCore.framework
 wait "$plist"
 tar xf plist.tar.bz2
@@ -48,7 +45,9 @@ for part in runtime devel; do
   for path in "$part-expanded"/*.pkg/Payload; do
     [[ "$path" == */osx-framework-* ]] && continue
     [[ -d "$path" ]] || continue
-    ditto "$path" gst
+    # Headers, runtime and license texts. Static archives and debug
+    # symbols from the development package aren't needed.
+    rsync -a --exclude='*.a' --exclude='*.dSYM' "$path/" gst/
   done
 done
 ls gst/lib/gstreamer-1.0

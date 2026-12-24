@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -18,10 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: bash macos/sdk.sh
-      - if: hashFiles('macos/build.sh') != ''
-        run: bash macos/build.sh
-      - if: hashFiles('build/*.zip') != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - run: bash macos/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: AirPlayMath-${{ matrix.runner }}
           path: build/*.zip
