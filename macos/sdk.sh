@@ -77,9 +77,4 @@ for part in runtime devel; do
   done
 done
 wait "$buildplist"
-lipo -verify_arch arm64 x86_64 plist/lib/libplist-2.0.dylib
-ls gst/lib/gstreamer-1.0
-ls gst/lib/libgstapp* gst/include/gstreamer-1.0/gst/gst.h
-otool -L gst/lib/gstreamer-1.0/libgstlibav.dylib
-lipo -verify_arch arm64 x86_64 gst/lib/libcrypto.3.dylib
 df -h .

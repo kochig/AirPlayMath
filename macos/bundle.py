@@ -77,7 +77,7 @@ def install(src, dest):
         return
     seen[dest] = src.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)
-    run('lipo','-verify_arch','arm64','x86_64',src)
+    run('lipo',src,'-verify_arch','arm64','x86_64')
     if src != dest:
         shutil.copyfile(src,dest)
         dest.chmod(0o755)
