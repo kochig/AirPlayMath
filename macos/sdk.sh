@@ -11,7 +11,27 @@ root=$PWD
 fetch() {
   local name=$1 hash=$2 url=$3
   if ! test -s "$name"; then
-    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 --retry 2 "$url" -o "$name"
+    local options=(-fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 --retry 4 --retry-all-errors)
+    if [[ "$name" == devel.pkg ]]; then
+      # Retry interrupted transfers in 64 MiB pieces, then verify the full package.
+      local size=751614321 step=67108864 i start end piece pid
+      local jobs=()
+      for ((i=0;i*step<size;i++)); do
+        start=$((i*step))
+        end=$((start+step-1))
+        if ((end>=size)); then end=$((size-1)); fi
+        piece=$(printf 'devel.part-%03d' "$i")
+        curl "${options[@]}" -r "$start-$end" "$url" -o "$piece" &
+        jobs+=("$!")
+        if (( ${#jobs[@]} == 3 || end==size-1 )); then
+          for pid in "${jobs[@]}"; do wait "$pid"; done
+          jobs=()
+        fi
+      done
+      cat devel.part-* > "$name"
+    else
+      curl "${options[@]}" "$url" -o "$name"
+    fi
   fi
   echo "$hash  $name" | shasum -a 256 -c -
 }
