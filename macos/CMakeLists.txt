@@ -10,7 +10,9 @@ set(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(SDK "${ROOT}/build/sdk")
 set(GST "${SDK}/gst")
 set(UX "${ROOT}/source/libuxplay")
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+# Qt 6.8 imported targets explicitly link the retired AGL framework. The
+# raster QWidget frontend needs only the public Qt and macOS frameworks.
+set(QTLIB "${SDK}/qt/lib")
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 file(GLOB AIRPLAY_SOURCES CONFIGURE_DEPENDS
   "${UX}/lib/*.c" "${UX}/lib/playfair/*.c" "${UX}/lib/llhttp/*.c"
@@ -29,8 +31,14 @@ target_include_directories(AirPlayMath PRIVATE
   "${ROOT}/source/src" "${UX}" "${UX}/lib/playfair" "${UX}/lib/llhttp"
   "${SDK}/plist/include" "${GST}/include/gstreamer-1.0"
   "${GST}/include/glib-2.0" "${GST}/lib/glib-2.0/include")
-target_link_options(AirPlayMath PRIVATE -Wl,-headerpad_max_install_names)
-target_link_libraries(AirPlayMath PRIVATE Qt6::Widgets OpenSSL::Crypto
+foreach(qtlib QtWidgets QtGui QtCore)
+  target_include_directories(AirPlayMath SYSTEM PRIVATE "${QTLIB}/${qtlib}.framework/Headers")
+endforeach()
+target_compile_options(AirPlayMath PRIVATE "-F${QTLIB}")
+target_compile_definitions(AirPlayMath PRIVATE QT_CORE_LIB QT_GUI_LIB QT_WIDGETS_LIB)
+target_link_options(AirPlayMath PRIVATE -Wl,-headerpad_max_install_names "-F${QTLIB}")
+target_link_libraries(AirPlayMath PRIVATE "-framework QtWidgets" "-framework QtGui"
+  "-framework QtCore" "-framework AppKit" OpenSSL::Crypto
   "-framework Carbon" "-framework ApplicationServices" "-framework CoreFoundation"
   "${SDK}/plist/lib/libplist-2.0.dylib" z)
 foreach(lib gstapp-1.0 gstvideo-1.0 gstbase-1.0 gstreamer-1.0 gobject-2.0 glib-2.0)
