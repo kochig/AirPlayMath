@@ -1,0 +1,52 @@
+#!/bin/bash
+# Fetch binary SDKs in the build tree. No system package installation.
+set -euo pipefail
+export MACOSX_DEPLOYMENT_TARGET=15.0
+sw_vers
+uname -m
+mkdir -p build/sdk
+cd build/sdk
+root=$PWD
+fetch() {
+  local name=$1 hash=$2 url=$3
+  if ! test -s "$name"; then
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$name"
+  fi
+  echo "$hash  $name" | shasum -a 256 -c -
+}
+fetch qt.7z c4dfc40f1be702eaa08e08cf87a749c44c55e5eb09e46a7933f18ab4b7ca7ac7 \
+  'https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_683/qt6_683/qt.qt6.683.clang_64/6.8.3-0-202503201723qtbase-MacOS-MacOS_14-Clang-MacOS-MacOS_14-X86_64-ARM64.7z' &
+qt=$!
+fetch plist.tar.bz2 4319a1c0941d8f6613246d107943a153b54cc0cfc55ae40ab735a1fe253b915e \
+  https://github.com/libimobiledevice/libplist/releases/download/2.9.0/libplist-2.9.0.tar.bz2 &
+plist=$!
+base=https://gstreamer.freedesktop.org/data/pkg/osx/1.28.6
+fetch runtime.pkg a8eb366c59b7e9e5dc049848fed6bcd203a8878aa7517c051639fda78797c6ad "$base/gstreamer-1.0-1.28.6-universal.pkg" &
+runtime=$!
+fetch devel.pkg 177b1428d0f47b844e7bff2aeeb22047686d802eba21580dab52f4a6fe1dcf02 "$base/gstreamer-1.0-devel-1.28.6-universal.pkg" &
+dev=$!
+wait "$qt"
+seven=$(command -v 7zz || command -v 7z)
+"$seven" x -y qt.7z >/dev/null
+test -d 6.8.3/macos/lib/QtCore.framework
+wait "$plist"
+tar xf plist.tar.bz2
+(cd libplist-2.9.0 && ./configure --quiet --prefix="$root/plist" --without-cython --disable-static && make -s -j3 && make -s install)
+wait "$runtime"
+wait "$dev"
+mkdir -p gst
+for part in runtime devel; do
+  if [[ ! -d "$part-expanded" ]]; then
+    pkgutil --expand-full "$part.pkg" "$part-expanded"
+  fi
+  for path in "$part-expanded"/*.pkg/Payload; do
+    [[ "$path" == */osx-framework-* ]] && continue
+    [[ -d "$path" ]] || continue
+    ditto "$path" gst
+  done
+done
+ls gst/lib/gstreamer-1.0
+ls gst/lib/libgstapp* gst/include/gstreamer-1.0/gst/gst.h
+otool -L gst/lib/gstreamer-1.0/libgstlibav.dylib
+brew --prefix openssl@3
+df -h .
