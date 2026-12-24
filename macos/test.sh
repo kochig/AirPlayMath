@@ -1,8 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 app=AirPlayMath.app
-arch=$(uname -m)
-zip="$PWD/build/AirPlayMath-macOS-$arch.zip"
+zip="$PWD/build/AirPlayMath-macOS-universal.zip"
 (cd build/native && ditto -c -k --sequesterRsrc --keepParent "$app" "$zip")
 check=$(mktemp -d)
 ditto -x -k "$zip" "$check"

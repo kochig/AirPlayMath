@@ -1,11 +1,13 @@
-"""Bundle the native slice of each reachable Qt, AirPlay and GStreamer library."""
-import os, platform, hashlib, subprocess, shutil, sys
+"""Bundle both architectures of each reachable Qt, AirPlay and GStreamer library."""
+import subprocess, shutil, sys
 from pathlib import Path
 
 def run(*args):
     subprocess.run(args, check=True)
 
 def read(*args):
+    if args[0]=='otool':
+        args=('otool','-arch','arm64',*args[1:])
     return subprocess.check_output(args, text=True)
 
 sdk = Path('build/sdk').resolve()
@@ -19,7 +21,6 @@ res = contents / 'Resources'
 fw = contents / 'Frameworks'
 plugins = contents / 'PlugIns'
 licenses = res / 'licenses'
-arch = platform.machine()
 for folder in (fw, plugins, res, licenses):
     folder.mkdir(exist_ok=True, parents=True)
 (res/'qt.conf').write_text('[Paths]\nPlugins = PlugIns\n')
@@ -29,7 +30,7 @@ shutil.copyfile('macos/README.md',res/'README.md')
 for src in ('source/libuxplay/lib/llhttp/LICENSE-MIT','source/libuxplay/lib/playfair/LICENSE.md',
             'source/docs/LICENSE.rtf','macos/Components.md'):
     shutil.copyfile(src,licenses/Path(src).name)
-for folder in [gst/'share/licenses', gst/'share/doc', sdk/'libplist-2.9.0', openssl, qt/'licenses']:
+for folder in [gst/'share/licenses', gst/'share/doc', sdk/'libplist-2.9.0', qt/'licenses']:
     if not folder.is_dir(): continue
     for f in folder.rglob('*'):
         if (f.is_file() and f.stat().st_size < 2000000 and
@@ -66,7 +67,7 @@ def destination(f):
     return fw/f.relative_to(qt/'lib')
 
 def signed(f):
-    # Re-sign after lipo/install_name_tool, inside out. No Developer ID is used.
+    # Re-sign after install_name_tool, inside out. No Developer ID is used.
     run('codesign','--force','--sign','-','--timestamp=none',f)
 
 seen = {}
@@ -76,11 +77,9 @@ def install(src, dest):
         return
     seen[dest] = src.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)
+    run('lipo','-verify_arch','arm64','x86_64',src)
     if src != dest:
-        slices = read('lipo','-archs',src).split()
-        if arch not in slices: raise RuntimeError(f'{src}: missing {arch}')
-        if len(slices)>1: run('lipo',src,'-thin',arch,'-output',dest)
-        else: shutil.copyfile(src,dest)
+        shutil.copyfile(src,dest)
         dest.chmod(0o755)
     if '.framework/' in str(dest):
         version = dest.parent
@@ -134,4 +133,4 @@ for f in seen:
 for frame in fw.glob('*.framework'): signed(frame)
 signed(app)
 run('codesign','--verify','--deep','--strict','--verbose=2',app)
-print('Verified',len(seen),'Mach-O binaries for',arch)
+print('Verified',len(seen),'universal Mach-O binaries')

@@ -11,7 +11,7 @@ root=$PWD
 fetch() {
   local name=$1 hash=$2 url=$3
   if ! test -s "$name"; then
-    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$name"
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 --retry 2 "$url" -o "$name"
   fi
   echo "$hash  $name" | shasum -a 256 -c -
 }
@@ -33,7 +33,10 @@ printf '[Paths]\nPrefix=..\n' > qt/bin/qt.conf
 ls qt/lib/QtCore.framework
 wait "$plist"
 tar xf plist.tar.bz2
-(cd libplist-2.9.0 && ./configure --quiet --prefix="$root/plist" --without-cython --disable-static && make -s -j3 && make -s install)
+(cd libplist-2.9.0 && ./configure --quiet --prefix="$root/plist" --without-cython \
+  --disable-dependency-tracking --disable-static CFLAGS="-O2 -arch x86_64 -arch arm64" \
+  LDFLAGS="-arch x86_64 -arch arm64" && make -s -j3 && make -s install)
+lipo -verify_arch arm64 x86_64 plist/lib/libplist-2.0.dylib
 wait "$runtime"
 wait "$dev"
 mkdir -p gst
@@ -53,5 +56,5 @@ done
 ls gst/lib/gstreamer-1.0
 ls gst/lib/libgstapp* gst/include/gstreamer-1.0/gst/gst.h
 otool -L gst/lib/gstreamer-1.0/libgstlibav.dylib
-brew --prefix openssl@3
+lipo -verify_arch arm64 x86_64 gst/lib/libcrypto.3.dylib
 df -h .
