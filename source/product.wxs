@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     
+  <!-- version number is major.minor.zero.build -->
+  <Package
+    Id="airplaywindows"
+    Name="AirPlay-Windows"
+    Manufacturer="Thomas-lab17"
+    Version="1.0.0.1740"
+    UpgradeCode="6d955d31-47e7-4751-95b3-718212574917"
+    Language="1033"
+    Scope="perMachine">
+
+    <MajorUpgrade
+      DowngradeErrorMessage="A newer version of AirPlay-Windows is already installed." />
+    <WixVariable Id="WixUILicenseRtf" Value="./docs/LICENSE.rtf" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <ui:WixUI Id="WixUI_FeatureTree" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLDIR" Name="AirPlay-Windows" />
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="AirPlay-Windows" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="AppExe" />
+      <ComponentRef Id="ProgramMenuShortcutComponent" />
+    </Feature>
+
+    <Feature
+      Id="DesktopShortcuts"
+      Title="Desktop Shortcut"
+      Description="Create a shortcut on the desktop"
+      Level="1">
+      <ComponentRef Id="DesktopShortcutComponent" />
+    </Feature>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLDIR">
+      <Files Include="./release/**">
+        <Exclude Files="./release/AirPlay-Windows.exe;**/*.pdb;**/AirPlay-Windows.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="AppExe" Directory="INSTALLDIR">
+      <Component Id="AppExeComponent"
+                 Guid="971d2426-fae9-4208-a226-c0e5c66a1c2f">
+        <File Id="AppExeFile"
+              Source="./release/AirPlay-Windows.exe"
+              KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <StandardDirectory Id="DesktopFolder" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Component Id="ProgramMenuShortcutComponent"
+               Guid="ea6d8134-96fe-46a7-a811-dbeb49fc904a"
+               Directory="ProgramMenuFolder">
+      <RegistryValue
+        Root="HKCU"
+        Key="Software\Thomas-lab17\AirPlay-Windows"
+        Name="ProgramMenuShortcut"
+        Type="integer"
+        Value="1"
+        KeyPath="yes" />
+      <Shortcut
+        Name="AirPlay-Windows"
+        Directory="ProgramMenuFolder"
+        Target="[INSTALLDIR]AirPlay-Windows.exe"
+        WorkingDirectory="INSTALLDIR"
+        Advertise="no" />
+    </Component>
+
+    <Component Id="DesktopShortcutComponent"
+               Guid="2bd3cf90-d63b-4a96-9188-db2b06c9da2e"
+               Directory="DesktopFolder">
+      <RegistryValue
+        Root="HKCU"
+        Key="Software\Thomas-lab17\AirPlay-Windows"
+        Name="DesktopShortcut"
+        Type="integer"
+        Value="1"
+        KeyPath="yes" />
+      <Shortcut
+        Name="AirPlay-Windows"
+        Directory="DesktopFolder"
+        Target="[INSTALLDIR]AirPlay-Windows.exe"
+        WorkingDirectory="INSTALLDIR"
+        Advertise="no" />
+    </Component>
+
+  </Package>
+</Wix>

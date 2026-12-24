@@ -1,0 +1,13 @@
+/AirPlayMath/
+/AirPlay-Windows-x64-portable/
+/ucrt64/
+/build/
+/packages/*.zst
+/packages/*.db
+/packages/*.part
+__pycache__/
+windows.ini
+registry.bin
+*.log
+*.lnk
+*.zip
