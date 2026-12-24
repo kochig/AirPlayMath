@@ -28,15 +28,18 @@ fetch devel.pkg 177b1428d0f47b844e7bff2aeeb22047686d802eba21580dab52f4a6fe1dcf02
 dev=$!
 wait "$qt"
 seven=$(command -v 7zz || command -v 7z)
-"$seven" x -y -oqt qt.7z
-printf '[Paths]\nPrefix=..\n' > qt/bin/qt.conf
-ls qt/lib/QtCore.framework
+"$seven" x -y -oqt qt.7z '-xr!*.dSYM' &
+unzipqt=$!
 wait "$plist"
 tar xf plist.tar.bz2
 (cd libplist-2.9.0 && ./configure --quiet --prefix="$root/plist" --without-cython \
   --disable-dependency-tracking --disable-static CFLAGS="-O2 -arch x86_64 -arch arm64" \
-  LDFLAGS="-arch x86_64 -arch arm64" && make -s -j3 && make -s install)
-lipo -verify_arch arm64 x86_64 plist/lib/libplist-2.0.dylib
+  CXXFLAGS="-O2 -arch x86_64 -arch arm64" LDFLAGS="-arch x86_64 -arch arm64" && \
+  make -s -j3 -C libcnary && make -s -j3 -C src && make -s -C src install && make -s -C include install) &
+buildplist=$!
+wait "$unzipqt"
+printf '[Paths]\nPrefix=..\n' > qt/bin/qt.conf
+ls qt/lib/QtCore.framework
 wait "$runtime"
 wait "$dev"
 mkdir -p gst
@@ -53,6 +56,8 @@ for part in runtime devel; do
     rsync -a --exclude='*.a' --exclude='*.dSYM' "$path/" gst/
   done
 done
+wait "$buildplist"
+lipo -verify_arch arm64 x86_64 plist/lib/libplist-2.0.dylib
 ls gst/lib/gstreamer-1.0
 ls gst/lib/libgstapp* gst/include/gstreamer-1.0/gst/gst.h
 otool -L gst/lib/gstreamer-1.0/libgstlibav.dylib
